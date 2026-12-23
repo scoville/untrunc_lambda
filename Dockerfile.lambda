@@ -11,12 +11,9 @@ RUN dnf update -y && \
 COPY . /untrunc-src
 WORKDIR /untrunc-src
 
-# Configure for release build
-ENV IS_RELEASE=1
-
 # Build untrunc with FFmpeg 6.0 (better compatibility)
 RUN echo "Building untrunc with FFmpeg 6.0..." && \
-    make FF_VER=6.0 && \
+    make IS_RELEASE=1 FF_VER=6.0 && \
     strip untrunc
 
 # Create minimal runtime image
