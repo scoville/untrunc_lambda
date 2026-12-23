@@ -31,6 +31,7 @@ extern "C" {
 }
 
 #include "mp4.h"
+#include "hvc1/picture_order.h"
 #include "atom.h"
 #include "file.h"
 #include "rsv.h"
@@ -137,6 +138,7 @@ void Mp4::parseOk(const string& filename, bool accept_unhealthy) {
 			for (int i = 8; i < ftyp->content_.size(); i += 4) {
 				auto brand = ftyp->getString(i, 4);
 				if (brand == "CAEP") {  // e.g. 'Canon R5'
+					has_canon_brand_ = true;
 					logg(V, "detected 'CAEP', deactivating 'g_strict_nal_frame_check'\n");
 					g_strict_nal_frame_check = false;
 					g_ignore_keyframe_mismatch = true;
@@ -2127,6 +2129,7 @@ bool Mp4::tryChunkPrediction(off_t& offset) {
 			addChunk(chunk);
 			pkt_idx_ += chunk.n_samples_;
 		}
+		setLastTrackIdx(chunk.track_idx_);
 
 		assert(chunk.size_ >= 0);
 		offset += chunk.size_;
@@ -2306,6 +2309,12 @@ void Mp4::repair(const string& filename) {
 	for(uint i=0; i < tracks_.size(); i++)
 		tracks_[i].clear();
 
+	if (repairCanon()) {
+		for (auto& track : tracks_) track.fixTimes();
+		saveVideo(getPathRepaired(filename_ok_, filename));
+		return;
+	}
+
 	off_t offset = 0;
 
 	if (g_use_chunk_stats) {
@@ -2377,7 +2386,10 @@ void Mp4::repair(const string& filename) {
 
 	if (g_muted) unmute();
 
-	for (auto& track : tracks_) track.fixTimes();
+	for (auto& track : tracks_) {
+		track.fixTimes();
+		recoverHevcCompositionOffsets(track, *mdat);
+	}
 
 	auto filename_fixed = getPathRepaired(filename_ok_, filename);
 	saveVideo(filename_fixed);
